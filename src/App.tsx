@@ -1,106 +1,88 @@
-import type { CSSProperties } from 'react'
+import type { CSSProperties, ReactElement } from 'react'
 import { useEffect, useMemo, useState } from 'react'
 
-import type { AlarmItem, AppSettings, CountdownItem } from '../shared/app-types'
+import type { AppSettings } from '../shared/app-types'
 import { defaultSettings } from '../shared/default-settings'
-import { desktopApi } from './desktop-api'
+import type { ScheduledPreviewItem, SettingsSectionId } from './app/app-ui'
+import {
+  formatClock,
+  formatListDate,
+  formatOffset,
+  formatRemainingTime,
+  getCorrectedNow,
+  getSyncMenuMeta,
+  parseScheduledTimeMs,
+} from './app/app-ui'
+import type { IconProps } from './app/icons'
+import {
+  BellIcon,
+  ChevronLeftIcon,
+  ChevronRightIcon,
+  CloudSyncIcon,
+  CountdownIcon,
+  DisplayIcon,
+  PinIcon,
+  SyncIcon,
+  ThemeSkinArtwork,
+} from './app/icons'
+import {
+  AlarmSettingsPanel,
+  CountdownSettingsPanel,
+  DisplaySettingsPanel,
+  SyncSettingsPanel,
+  TimeSyncSettingsPanel,
+} from './app/settings-panels'
+import { useAppController } from './app/use-app-controller.ts'
+import { useScheduleManager } from './app/use-schedule-manager.ts'
 import './App.css'
 
-const localeDateOptions = {
-  year: 'numeric',
-  month: '2-digit',
-  day: '2-digit',
-  hour: '2-digit',
-  minute: '2-digit',
-  second: '2-digit',
-  fractionalSecondDigits: 3,
-} satisfies Intl.DateTimeFormatOptions
-
-function pad(value: number): string {
-  return value.toString().padStart(2, '0')
+type SettingsMenuItem = {
+  id: SettingsSectionId
+  label: string
+  meta: string
+  Icon: (props: IconProps) => ReactElement
 }
 
-function formatClock(now: Date, showMilliseconds: boolean): { dateLine: string; timeLine: string } {
-  const dateLine = `${now.getFullYear()}/${pad(now.getMonth() + 1)}/${pad(now.getDate())}`
-  const baseTime = `${pad(now.getHours())}:${pad(now.getMinutes())}:${pad(now.getSeconds())}`
-  const timeLine = showMilliseconds ? `${baseTime}:${now.getMilliseconds().toString().padStart(3, '0')}` : baseTime
-
-  return { dateLine, timeLine }
+function getDisplayMenuMeta(alwaysOnTop: boolean): string {
+  return alwaysOnTop ? '置頂顯示中' : '一般視窗'
 }
 
-function formatListDate(iso: string): string {
-  const value = new Date(iso)
-
-  if (Number.isNaN(value.getTime())) {
-    return '未設定'
+function getTimeSyncMenuMeta(settings: AppSettings, isTimeSyncing: boolean): string {
+  if (isTimeSyncing) {
+    return '校時中'
   }
 
-  return value.toLocaleString('zh-TW', localeDateOptions)
-}
+  if (settings.timeSync.enabled) {
+    return `每 ${settings.timeSync.intervalMinutes} 分鐘`
+  }
 
-function getCorrectedNow(offsetMs: number): Date {
-  return new Date(Date.now() + offsetMs)
-}
-
-function formatOffset(offsetMs: number): string {
-  const sign = offsetMs >= 0 ? '+' : '-'
-  return `${sign}${Math.abs(offsetMs).toLocaleString('zh-TW')} ms`
-}
-
-function toDateTimeLocalValue(date: Date): string {
-  const year = date.getFullYear()
-  const month = pad(date.getMonth() + 1)
-  const day = pad(date.getDate())
-  const hours = pad(date.getHours())
-  const minutes = pad(date.getMinutes())
-
-  return `${year}-${month}-${day}T${hours}:${minutes}`
+  return '手動校時'
 }
 
 function App() {
-  const [settings, setSettings] = useState<AppSettings>(defaultSettings)
-  const [loading, setLoading] = useState(true)
-  const [errorMessage, setErrorMessage] = useState<string | null>(null)
+  const {
+    settings,
+    loading,
+    errorMessage,
+    exportMessage,
+    isTimeSyncing,
+    syncBusyDirection,
+    runtimeInfo,
+    persistSettings,
+    pickSoundFile,
+    handleApplyTheme,
+    handleReset,
+    handleImportSettings,
+    handleExportSettings,
+    handleRunAccountSync,
+    handleOpenUrl,
+    handleManualTimeSync,
+    handleQuickAlwaysOnTopToggle,
+    setErrorMessage,
+  } = useAppController()
   const [now, setNow] = useState(() => getCorrectedNow(defaultSettings.timeSync.offsetMs))
-  const [isTimeSyncing, setIsTimeSyncing] = useState(false)
-  const [alarmLabel, setAlarmLabel] = useState('')
-  const [alarmTarget, setAlarmTarget] = useState(() => toDateTimeLocalValue(new Date(Date.now() + 60 * 60 * 1000)))
-  const [alarmUrl, setAlarmUrl] = useState('')
-  const [countdownLabel, setCountdownLabel] = useState('')
-  const [countdownMinutes, setCountdownMinutes] = useState('15')
-  const [countdownUrl, setCountdownUrl] = useState('')
-
-  useEffect(() => {
-    let cancelled = false
-    const unsubscribe = desktopApi.settings.subscribe((nextSettings) => {
-      if (!cancelled) {
-        setSettings(nextSettings)
-      }
-    })
-
-    desktopApi.settings
-      .get()
-      .then((loadedSettings) => {
-        if (!cancelled) {
-          setSettings(loadedSettings)
-        }
-      })
-      .catch(() => {
-        if (!cancelled) {
-          setErrorMessage('設定讀取失敗，已改用暫存預設值。')
-        }
-      })
-      .finally(() => {
-        if (!cancelled) {
-          setLoading(false)
-        }
-      })
-
-    return () => {
-      cancelled = true
-      unsubscribe()
-    }
-  }, [])
+  const [isSettingsPopupOpen, setIsSettingsPopupOpen] = useState(false)
+  const [activeSettingsSection, setActiveSettingsSection] = useState<SettingsSectionId>('display')
 
   useEffect(() => {
     let animationFrameId = 0
@@ -117,131 +99,18 @@ function App() {
     }
   }, [settings.timeSync.offsetMs])
 
-  async function persistSettings(patch: Partial<AppSettings>) {
-    try {
-      const nextSettings = await desktopApi.settings.update(patch)
-      setSettings(nextSettings)
-      setErrorMessage(null)
-    } catch {
-      setErrorMessage('設定寫入失敗，請稍後再試。')
-    }
-  }
+  const { alarmPanelProps, countdownPanelProps } = useScheduleManager({
+    settings,
+    persistSettings,
+    pickSoundFile,
+    setErrorMessage,
+  })
 
-  async function handleReset() {
-    try {
-      const nextSettings = await desktopApi.settings.reset()
-      setSettings(nextSettings)
-      setErrorMessage(null)
-    } catch {
-      setErrorMessage('設定重置失敗。')
-    }
-  }
+  function handleSettingsMenuSelect(sectionId: SettingsSectionId) {
+    const isSameSection = activeSettingsSection === sectionId
 
-  async function handleOpenUrl(url: string) {
-    if (!url) {
-      return
-    }
-
-    try {
-      await desktopApi.shell.openExternal(url)
-    } catch {
-      setErrorMessage('網址開啟失敗，請確認格式是否為 http 或 https。')
-    }
-  }
-
-  async function handleManualTimeSync() {
-    setIsTimeSyncing(true)
-
-    try {
-      const nextSettings = await desktopApi.timeSync.syncNow()
-      setSettings(nextSettings)
-      setErrorMessage(null)
-    } catch (error) {
-      setErrorMessage(error instanceof Error ? error.message : '網路校時失敗，請稍後再試。')
-    } finally {
-      setIsTimeSyncing(false)
-    }
-  }
-
-  async function removeAlarm(alarmId: string) {
-    await persistSettings({
-      alarms: settings.alarms.filter((alarm) => alarm.id !== alarmId),
-    })
-  }
-
-  async function removeCountdown(countdownId: string) {
-    await persistSettings({
-      countdowns: settings.countdowns.filter((countdown) => countdown.id !== countdownId),
-    })
-  }
-
-  async function toggleAlarm(alarmId: string, enabled: boolean) {
-    await persistSettings({
-      alarms: settings.alarms.map((alarm) => (alarm.id === alarmId ? { ...alarm, enabled } : alarm)),
-    })
-  }
-
-  async function toggleCountdown(countdownId: string, enabled: boolean) {
-    await persistSettings({
-      countdowns: settings.countdowns.map((countdown) =>
-        countdown.id === countdownId ? { ...countdown, enabled } : countdown,
-      ),
-    })
-  }
-
-  async function addAlarm() {
-    if (!alarmLabel.trim() || !alarmTarget) {
-      setErrorMessage('提醒需要標題與時間。')
-      return
-    }
-
-    const nextAlarm: AlarmItem = {
-      id: crypto.randomUUID(),
-      label: alarmLabel.trim(),
-      targetIso: new Date(alarmTarget).toISOString(),
-      enabled: true,
-      action: {
-        playSound: true,
-        openUrl: alarmUrl.trim(),
-      },
-    }
-
-    await persistSettings({
-      alarms: [...settings.alarms, nextAlarm],
-    })
-
-    setAlarmLabel('')
-    setAlarmUrl('')
-    setAlarmTarget(toDateTimeLocalValue(new Date(getCorrectedNow(settings.timeSync.offsetMs).getTime() + 60 * 60 * 1000)))
-  }
-
-  async function addCountdown() {
-    const durationMinutes = Number(countdownMinutes)
-
-    if (!countdownLabel.trim() || Number.isNaN(durationMinutes) || durationMinutes <= 0) {
-      setErrorMessage('倒數需要標題與大於 0 的分鐘數。')
-      return
-    }
-
-    const nextCountdown: CountdownItem = {
-      id: crypto.randomUUID(),
-      label: countdownLabel.trim(),
-      durationMinutes,
-      endsAtIso: new Date(getCorrectedNow(settings.timeSync.offsetMs).getTime() + durationMinutes * 60 * 1000).toISOString(),
-      enabled: true,
-      action: {
-        playSound: true,
-        openUrl: countdownUrl.trim(),
-      },
-    }
-
-    await persistSettings({
-      countdowns: [...settings.countdowns, nextCountdown],
-    })
-
-    setCountdownLabel('')
-    setCountdownMinutes('15')
-    setCountdownUrl('')
+    setActiveSettingsSection(sectionId)
+    setIsSettingsPopupOpen(isSameSection ? !isSettingsPopupOpen : true)
   }
 
   const { dateLine, timeLine } = useMemo(
@@ -255,327 +124,268 @@ function App() {
     '--font-scale': settings.fontScale.toString(),
   } as CSSProperties
 
-  const timeSyncLabel = settings.timeSync.enabled
-    ? `Auto sync 每 ${settings.timeSync.intervalMinutes} 分鐘${settings.timeSync.source ? ` • ${settings.timeSync.source}` : ''}`
-    : settings.timeSync.offsetMs !== 0
-      ? '手動校時已套用'
-      : 'Auto sync 關閉'
-
+  const correctedNowMs = now.getTime()
   const syncStatusText = settings.timeSync.lastError ?? '最近一次校時成功'
   const syncOffsetText = formatOffset(settings.timeSync.offsetMs)
   const syncSourceText = settings.timeSync.source ?? '等待首次校時'
 
+  const nextUpcomingItem = useMemo(() => {
+    const candidates: ScheduledPreviewItem[] = []
+
+    for (const alarm of settings.alarms) {
+      const scheduledTimeMs = parseScheduledTimeMs(alarm.targetIso)
+
+      if (alarm.enabled && scheduledTimeMs !== null) {
+        candidates.push({
+          id: alarm.id,
+          kindLabel: '提醒',
+          label: alarm.label,
+          openUrl: alarm.action.openUrl,
+          scheduledIso: alarm.targetIso,
+          scheduledTimeMs,
+        })
+      }
+    }
+
+    for (const countdown of settings.countdowns) {
+      const scheduledTimeMs = parseScheduledTimeMs(countdown.endsAtIso)
+
+      if (countdown.enabled && scheduledTimeMs !== null) {
+        candidates.push({
+          id: countdown.id,
+          kindLabel: '倒數',
+          label: countdown.label,
+          openUrl: countdown.action.openUrl,
+          scheduledIso: countdown.endsAtIso,
+          scheduledTimeMs,
+        })
+      }
+    }
+
+    candidates.sort((left, right) => left.scheduledTimeMs - right.scheduledTimeMs)
+
+    return candidates[0] ?? null
+  }, [settings.alarms, settings.countdowns])
+
+  const nextUpcomingRemainingText = nextUpcomingItem
+    ? formatRemainingTime(nextUpcomingItem.scheduledTimeMs - correctedNowMs)
+    : '待命中'
+
+  const settingsMenuItems = [
+    { id: 'display', label: '顯示', meta: getDisplayMenuMeta(settings.alwaysOnTop), Icon: DisplayIcon },
+    { id: 'alarms', label: '提醒', meta: `${settings.alarms.length} 組項目`, Icon: BellIcon },
+    { id: 'countdowns', label: '倒數', meta: `${settings.countdowns.length} 組項目`, Icon: CountdownIcon },
+    { id: 'timeSync', label: '校時', meta: getTimeSyncMenuMeta(settings, isTimeSyncing), Icon: SyncIcon },
+    {
+      id: 'sync',
+      label: '同步',
+      meta: getSyncMenuMeta(settings.accountSync.enabled, settings.accountSync.provider, syncBusyDirection),
+      Icon: CloudSyncIcon,
+    },
+  ] satisfies SettingsMenuItem[]
+
+  const panelTitles = {
+    display: '顯示設定',
+    alarms: '提醒管理',
+    countdowns: '倒數管理',
+    timeSync: '網路校時',
+    sync: '設定與同步',
+  } satisfies Record<SettingsSectionId, string>
+
+  const activeSettingsMenuItem = settingsMenuItems.find(({ id }) => id === activeSettingsSection) ?? settingsMenuItems[0]
+
+  const activeSettingsPanel = {
+    display: <DisplaySettingsPanel settings={settings} onUpdate={persistSettings} onApplyTheme={handleApplyTheme} />,
+    alarms: (
+      <AlarmSettingsPanel
+        settings={settings}
+        onOpenUrl={handleOpenUrl}
+        {...alarmPanelProps}
+      />
+    ),
+    countdowns: (
+      <CountdownSettingsPanel
+        settings={settings}
+        onOpenUrl={handleOpenUrl}
+        {...countdownPanelProps}
+      />
+    ),
+    timeSync: (
+      <TimeSyncSettingsPanel
+        settings={settings}
+        isTimeSyncing={isTimeSyncing}
+        syncStatusText={syncStatusText}
+        syncOffsetText={syncOffsetText}
+        syncSourceText={syncSourceText}
+        onManualSync={handleManualTimeSync}
+        onUpdate={persistSettings}
+      />
+    ),
+    sync: (
+      <SyncSettingsPanel
+        settings={settings}
+        runtimeInfo={runtimeInfo}
+        exportMessage={exportMessage}
+        syncBusyDirection={syncBusyDirection}
+        onImportSettings={handleImportSettings}
+        onExportSettings={handleExportSettings}
+        onRunAccountSync={handleRunAccountSync}
+        onUpdate={persistSettings}
+      />
+    ),
+  } satisfies Record<SettingsSectionId, ReactElement>
+
   return (
-    <main className="app-shell" style={themeStyle}>
-      <section className="clock-stage">
-        <div className="status-strip">
-          <span className="status-pill">{settings.alwaysOnTop ? 'Always on Top' : '一般視窗'}</span>
-          <span className="status-pill">{`${settings.alarms.length} 組提醒`}</span>
-          <span className="status-pill">{`${settings.countdowns.length} 組倒數`}</span>
-          <span className="status-pill">{timeSyncLabel}</span>
+    <main className={`app-shell theme-${settings.themeMode}`} style={themeStyle}>
+      <aside className="sidebar sidebar-rail">
+        <div className="sidebar-header">
+          <button
+            type="button"
+            className="sidebar-toggle"
+            aria-label={isSettingsPopupOpen ? '收合設定 popup' : '展開設定 popup'}
+            onClick={() => {
+              setIsSettingsPopupOpen((previousState) => !previousState)
+            }}
+          >
+            {isSettingsPopupOpen ? <ChevronLeftIcon /> : <ChevronRightIcon />}
+          </button>
         </div>
 
-        <section className="clock-card">
-          <p className="eyebrow">WinClockCustom MVP</p>
-          <p className="date-line">{dateLine}</p>
-          <h1 className="time-line">{timeLine}</h1>
-          <p className="footnote">格式固定為 YYYY/MM/DD HH:MM:SS:DDD。啟用網路校時後，畫面會套用 NTP 校正偏移，不直接修改 Windows 系統時間。</p>
-        </section>
-
-        <section className="progress-card">
-          <div>
-            <p className="section-label">目前已開始實作</p>
-            <h2>Phase 1 介面與 Phase 2 網路校時</h2>
-          </div>
-          <p>
-            畫面目前已接上 NTP 校時服務，可做手動校時，也能依設定週期自動重新校正；時鐘顯示會即時套用最新偏移值。
-          </p>
-          <div className="meta-grid">
-            <article>
-              <span>最後校時</span>
-              <strong>{settings.timeSync.lastSuccessfulSyncIso ? formatListDate(settings.timeSync.lastSuccessfulSyncIso) : '尚未執行'}</strong>
-            </article>
-            <article>
-              <span>校時狀態</span>
-              <strong>{syncStatusText}</strong>
-            </article>
-            <article>
-              <span>目前偏移</span>
-              <strong>{syncOffsetText}</strong>
-            </article>
-            <article>
-              <span>校時來源</span>
-              <strong>{syncSourceText}</strong>
-            </article>
-          </div>
-        </section>
-      </section>
-
-      <aside className="control-panel">
-        <header className="panel-header">
-          <div>
-            <p className="section-label">設定面板</p>
-            <h2>桌面與提醒設定</h2>
-          </div>
-          <button type="button" className="secondary-button" onClick={handleReset}>
-            重置預設
-          </button>
-        </header>
-
-        {loading ? <p className="helper-text">讀取設定中…</p> : null}
-        {errorMessage ? <p className="error-banner">{errorMessage}</p> : null}
-
-        <section className="panel-section">
-          <h3>顯示</h3>
-          <label className="field-row switch-row">
-            <span>Always on Top</span>
-            <input
-              type="checkbox"
-              checked={settings.alwaysOnTop}
-              onChange={(event) => {
-                void persistSettings({ alwaysOnTop: event.target.checked })
+        <nav className="sidebar-nav" aria-label="設定與功能選單">
+          {settingsMenuItems.map(({ id, label, meta, Icon }) => (
+            <button
+              key={id}
+              type="button"
+              className={`sidebar-nav-button${activeSettingsSection === id ? ' is-active' : ''}`}
+              aria-pressed={activeSettingsSection === id}
+              aria-label={`${label}，${meta}`}
+              title={`${label}｜${meta}`}
+              onClick={() => {
+                handleSettingsMenuSelect(id)
               }}
-            />
-          </label>
-          <label className="field-row switch-row">
-            <span>顯示毫秒</span>
-            <input
-              type="checkbox"
-              checked={settings.showMilliseconds}
-              onChange={(event) => {
-                void persistSettings({ showMilliseconds: event.target.checked })
-              }}
-            />
-          </label>
-          <label className="field-stack">
-            <span>字體比例 {settings.fontScale.toFixed(2)}x</span>
-            <input
-              type="range"
-              min="0.7"
-              max="1.8"
-              step="0.05"
-              value={settings.fontScale}
-              onChange={(event) => {
-                void persistSettings({ fontScale: Number(event.target.value) })
-              }}
-            />
-          </label>
-          <div className="color-row">
-            <label className="field-stack compact-field">
-              <span>背景</span>
-              <input
-                type="color"
-                value={settings.backgroundColor}
-                onChange={(event) => {
-                  void persistSettings({ backgroundColor: event.target.value })
-                }}
-              />
-            </label>
-            <label className="field-stack compact-field">
-              <span>數字</span>
-              <input
-                type="color"
-                value={settings.accentColor}
-                onChange={(event) => {
-                  void persistSettings({ accentColor: event.target.value })
-                }}
-              />
-            </label>
-          </div>
-        </section>
-
-        <section className="panel-section">
-          <div className="section-heading">
-            <h3>提醒</h3>
-            <span className="helper-badge">Phase 2 排程待串接</span>
-          </div>
-          <div className="list-block">
-            {settings.alarms.length === 0 ? <p className="empty-state">尚無提醒，先加入資料以便後續排程引擎接手。</p> : null}
-            {settings.alarms.map((alarm) => (
-              <article key={alarm.id} className="item-card">
-                <div>
-                  <strong>{alarm.label}</strong>
-                  <p>{formatListDate(alarm.targetIso)}</p>
-                  {alarm.action.openUrl ? (
-                    <button
-                      type="button"
-                      className="link-button"
-                      onClick={() => {
-                        void handleOpenUrl(alarm.action.openUrl)
-                      }}
-                    >
-                      測試網址
-                    </button>
-                  ) : null}
-                </div>
-                <div className="item-actions">
-                  <label className="switch-row small-switch">
-                    <span>{alarm.enabled ? '啟用' : '停用'}</span>
-                    <input
-                      type="checkbox"
-                      checked={alarm.enabled}
-                      onChange={(event) => {
-                        void toggleAlarm(alarm.id, event.target.checked)
-                      }}
-                    />
-                  </label>
-                  <button
-                    type="button"
-                    className="ghost-button"
-                    onClick={() => {
-                      void removeAlarm(alarm.id)
-                    }}
-                  >
-                    刪除
-                  </button>
-                </div>
-              </article>
-            ))}
-          </div>
-          <div className="form-grid">
-            <label className="field-stack">
-              <span>提醒名稱</span>
-              <input value={alarmLabel} onChange={(event) => setAlarmLabel(event.target.value)} placeholder="例：會議開始" />
-            </label>
-            <label className="field-stack">
-              <span>提醒時間</span>
-              <input type="datetime-local" value={alarmTarget} onChange={(event) => setAlarmTarget(event.target.value)} />
-            </label>
-            <label className="field-stack full-width">
-              <span>時間到開啟網址</span>
-              <input value={alarmUrl} onChange={(event) => setAlarmUrl(event.target.value)} placeholder="https://example.com" />
-            </label>
-            <button type="button" className="primary-button" onClick={() => {
-              void addAlarm()
-            }}>
-              新增提醒
+            >
+              <span className="sidebar-nav-icon">
+                <Icon />
+              </span>
+              <span className="sidebar-nav-copy">
+                <span className="sidebar-nav-label">{label}</span>
+                <span className="sidebar-nav-meta">{meta}</span>
+              </span>
             </button>
-          </div>
-        </section>
+          ))}
+        </nav>
 
-        <section className="panel-section">
-          <div className="section-heading">
-            <h3>倒數</h3>
-            <span className="helper-badge">資料已持久化</span>
-          </div>
-          <div className="list-block">
-            {settings.countdowns.length === 0 ? <p className="empty-state">尚無倒數，適合先建立常用情境如休息或簡報結束。</p> : null}
-            {settings.countdowns.map((countdown) => (
-              <article key={countdown.id} className="item-card">
-                <div>
-                  <strong>{countdown.label}</strong>
-                  <p>{`${countdown.durationMinutes} 分鐘，預計 ${formatListDate(countdown.endsAtIso)}`}</p>
-                  {countdown.action.openUrl ? (
-                    <button
-                      type="button"
-                      className="link-button"
-                      onClick={() => {
-                        void handleOpenUrl(countdown.action.openUrl)
-                      }}
-                    >
-                      測試網址
-                    </button>
-                  ) : null}
-                </div>
-                <div className="item-actions">
-                  <label className="switch-row small-switch">
-                    <span>{countdown.enabled ? '啟用' : '停用'}</span>
-                    <input
-                      type="checkbox"
-                      checked={countdown.enabled}
-                      onChange={(event) => {
-                        void toggleCountdown(countdown.id, event.target.checked)
-                      }}
-                    />
-                  </label>
-                  <button
-                    type="button"
-                    className="ghost-button"
-                    onClick={() => {
-                      void removeCountdown(countdown.id)
-                    }}
-                  >
-                    刪除
-                  </button>
-                </div>
-              </article>
-            ))}
-          </div>
-          <div className="form-grid">
-            <label className="field-stack">
-              <span>倒數名稱</span>
-              <input value={countdownLabel} onChange={(event) => setCountdownLabel(event.target.value)} placeholder="例：休息結束" />
-            </label>
-            <label className="field-stack">
-              <span>分鐘數</span>
-              <input type="number" min="1" max="1440" value={countdownMinutes} onChange={(event) => setCountdownMinutes(event.target.value)} />
-            </label>
-            <label className="field-stack full-width">
-              <span>時間到開啟網址</span>
-              <input value={countdownUrl} onChange={(event) => setCountdownUrl(event.target.value)} placeholder="https://example.com" />
-            </label>
-            <button type="button" className="primary-button" onClick={() => {
-              void addCountdown()
-            }}>
-              新增倒數
-            </button>
-          </div>
-        </section>
+      </aside>
 
-        <section className="panel-section">
-          <div className="section-heading">
-            <h3>網路校時</h3>
-            <div className="section-heading-actions">
-              <span className="helper-badge">{isTimeSyncing ? '校時中' : 'NTP 就緒'}</span>
+      {isSettingsPopupOpen ? (
+        <section className="settings-popup" aria-label={`${panelTitles[activeSettingsSection]} popup`}>
+          <div className="settings-popup-header">
+            <div>
+              <p className="section-label">設定與功能</p>
+              <h2>{panelTitles[activeSettingsSection]}</h2>
+              <p className="helper-text">{activeSettingsMenuItem.meta}</p>
+            </div>
+            <div className="settings-popup-actions">
+              <button type="button" className="secondary-button compact-button" onClick={handleReset}>
+                重置預設
+              </button>
               <button
                 type="button"
-                className="secondary-button compact-button"
-                disabled={isTimeSyncing}
+                className="icon-action"
+                aria-label="關閉設定 popup"
+                title="關閉設定 popup"
                 onClick={() => {
-                  void handleManualTimeSync()
+                  setIsSettingsPopupOpen(false)
                 }}
               >
-                {isTimeSyncing ? '校時中…' : '立即校時'}
+                <ChevronLeftIcon />
               </button>
             </div>
           </div>
-          <label className="field-row switch-row">
-            <span>啟用自動校時</span>
-            <input
-              type="checkbox"
-              checked={settings.timeSync.enabled}
-              onChange={(event) => {
-                void persistSettings({
-                  timeSync: {
-                    ...settings.timeSync,
-                    enabled: event.target.checked,
-                  },
-                })
-              }}
-            />
-          </label>
-          <label className="field-stack">
-            <span>校時間隔（分鐘）</span>
-            <input
-              type="number"
-              min="15"
-              max="1440"
-              value={settings.timeSync.intervalMinutes}
-              onChange={(event) => {
-                void persistSettings({
-                  timeSync: {
-                    ...settings.timeSync,
-                    intervalMinutes: Number(event.target.value),
-                  },
-                })
-              }}
-            />
-          </label>
-          <p className="helper-text">來源：{syncSourceText}</p>
-          <p className="helper-text">目前校正偏移：{syncOffsetText}</p>
-          <p className="helper-text">{settings.timeSync.lastError ?? '已準備好手動或自動校時。'}</p>
+
+          <div className="settings-popup-body">
+            {loading ? <p className="helper-text">讀取設定中…</p> : null}
+            {errorMessage ? <p className="error-banner">{errorMessage}</p> : null}
+
+            {activeSettingsPanel[activeSettingsSection]}
+          </div>
         </section>
-      </aside>
+      ) : null}
+
+      <section className="main-stage">
+        <section className="clock-focus-card">
+          <ThemeSkinArtwork themeMode={settings.themeMode} />
+          <p className="eyebrow">WinClockCustom</p>
+          <p className="date-line">{dateLine}</p>
+          <h1 className="time-line">{timeLine}</h1>
+        </section>
+
+        <div className="main-toolbar">
+          <div className="summary-row">
+            <span className="summary-pill">
+              <BellIcon />
+              <strong>{settings.alarms.length}</strong>
+              <span>組提醒</span>
+            </span>
+            <span className="summary-pill">
+              <CountdownIcon />
+              <strong>{settings.countdowns.length}</strong>
+              <span>組倒數</span>
+            </span>
+          </div>
+
+          <div className="quick-action-row">
+            <button
+              type="button"
+              className={`icon-action${isTimeSyncing ? ' is-busy' : ''}`}
+              aria-label="快速網路校正同步"
+              title="快速網路校正同步"
+              disabled={isTimeSyncing}
+              onClick={() => {
+                void handleManualTimeSync()
+              }}
+            >
+              <SyncIcon />
+            </button>
+            <button
+              type="button"
+              className={`icon-action${settings.alwaysOnTop ? ' is-active' : ''}`}
+              aria-label="Always On Top 釘選"
+              title="Always On Top 釘選"
+              onClick={() => {
+                void handleQuickAlwaysOnTopToggle()
+              }}
+            >
+              <PinIcon />
+            </button>
+          </div>
+        </div>
+
+        <section className="upcoming-card">
+          <div className="upcoming-header">
+            <div>
+              <p className="section-label">下一個即將到提醒</p>
+              <h2>{nextUpcomingItem ? nextUpcomingItem.label : '目前沒有待觸發項目'}</h2>
+            </div>
+            <span className="helper-badge">{nextUpcomingItem ? nextUpcomingItem.kindLabel : '待命中'}</span>
+          </div>
+
+          {nextUpcomingItem ? (
+            <div className="upcoming-grid">
+              <article>
+                <span>預定時間</span>
+                <strong>{formatListDate(nextUpcomingItem.scheduledIso)}</strong>
+              </article>
+              <article>
+                <span>剩餘時間</span>
+                <strong>{nextUpcomingRemainingText}</strong>
+              </article>
+            </div>
+          ) : (
+            <p className="helper-text">目前沒有啟用中的提醒或倒數。新增項目後，這裡會自動顯示最接近的下一筆事件。</p>
+          )}
+        </section>
+      </section>
     </main>
   )
 }

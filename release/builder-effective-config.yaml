@@ -1,0 +1,17 @@
+directories:
+  output: release
+  buildResources: build
+appId: com.superbird.winclockcustom
+productName: WinClockCustom
+asar: true
+extraMetadata:
+  main: dist-electron/electron/main.js
+win:
+  target:
+    - target: portable
+      arch:
+        - x64
+  artifactName: ${productName}-${version}-${arch}-portable.${ext}
+publish: never
+files: []
+electronVersion: 38.8.6

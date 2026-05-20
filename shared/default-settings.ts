@@ -20,5 +20,17 @@ export const defaultSettings = {
     lastError: '尚未啟用網路校時',
     offsetMs: 0,
     source: null,
+    resyncOnResume: true,
+  },
+  accountSync: {
+    enabled: false,
+    provider: 'github',
+    authToken: '',
+    remoteFileId: null,
+    filename: 'winclockcustom-settings.json',
+    autoSync: false,
+    lastSyncedIso: null,
+    lastError: '尚未設定帳號同步',
+    lastSyncDirection: null,
   },
 } satisfies AppSettings

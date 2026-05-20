@@ -22,6 +22,10 @@ function mergeFallbackSettings(patch: Partial<AppSettings>): AppSettings {
       ...fallbackSettings.timeSync,
       ...patch.timeSync,
     },
+    accountSync: {
+      ...fallbackSettings.accountSync,
+      ...patch.accountSync,
+    },
   }
 
   notifySettingsListeners()
@@ -37,6 +41,12 @@ const fallbackBridge: DesktopBridge = {
       fallbackSettings = structuredClone(defaultSettings)
       notifySettingsListeners()
       return fallbackSettings
+    },
+    importFromFile: async () => {
+      throw new Error('瀏覽器預覽模式不支援設定匯入。')
+    },
+    exportToFile: async () => {
+      throw new Error('瀏覽器預覽模式不支援設定匯出。')
     },
     subscribe: (listener) => {
       settingsListeners.add(listener)
@@ -64,6 +74,42 @@ const fallbackBridge: DesktopBridge = {
 
       throw new Error(errorText)
     },
+  },
+  media: {
+    chooseSoundFile: async () => null,
+    onPlaySound: () => () => undefined,
+  },
+  accountSync: {
+    push: async () => {
+      const errorText = '瀏覽器預覽模式不支援帳號同步。'
+
+      mergeFallbackSettings({
+        accountSync: {
+          ...fallbackSettings.accountSync,
+          lastError: errorText,
+        },
+      })
+
+      throw new Error(errorText)
+    },
+    pull: async () => {
+      const errorText = '瀏覽器預覽模式不支援帳號同步。'
+
+      mergeFallbackSettings({
+        accountSync: {
+          ...fallbackSettings.accountSync,
+          lastError: errorText,
+        },
+      })
+
+      throw new Error(errorText)
+    },
+  },
+  system: {
+    getRuntimeInfo: async () => ({
+      platform: 'browser',
+      appVersion: 'preview',
+    }),
   },
 }
 

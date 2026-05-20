@@ -1,0 +1,290 @@
+.panel-section,
+.clock-focus-card,
+.upcoming-card {
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  background: rgba(4, 12, 8, 0.78);
+  box-shadow: 0 18px 48px rgba(0, 0, 0, 0.35);
+  backdrop-filter: blur(14px);
+}
+
+.sidebar-detail-card {
+  gap: 16px;
+  padding: 22px;
+}
+
+.upcoming-grid strong,
+.compact-meta-grid strong,
+.field-stack span,
+.field-row span,
+.item-card strong,
+.panel-section h3 {
+  color: #f1fff4;
+}
+
+.panel-section h3,
+.sidebar-panel-header h2,
+.upcoming-header h2 {
+  margin: 0;
+  font-size: 22px;
+}
+
+.field-stack {
+  display: grid;
+  gap: 8px;
+}
+
+.theme-grid,
+.inline-controls-grid {
+  display: grid;
+  gap: 12px;
+}
+
+.theme-preset-button,
+.form-meta-card {
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  background: rgba(255, 255, 255, 0.04);
+}
+
+.theme-grid {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.theme-preset-button {
+  display: grid;
+  gap: 12px;
+  padding: 14px;
+  border-radius: 18px;
+  text-align: left;
+}
+
+.theme-preset-button.is-active {
+  border-color: rgba(88, 255, 138, 0.42);
+  background: rgba(9, 41, 22, 0.92);
+}
+
+.theme-preset-copy {
+  display: grid;
+  gap: 6px;
+}
+
+.theme-preset-copy strong {
+  color: #f3fff5;
+}
+
+.theme-preset-copy span {
+  color: rgba(218, 248, 226, 0.72);
+  line-height: 1.5;
+}
+
+.theme-preset-swatch {
+  height: 38px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.compact-field {
+  flex: 1 1 0;
+}
+
+.form-grid {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.full-width {
+  grid-column: 1 / -1;
+}
+
+.item-card {
+  align-items: flex-start;
+  padding: 16px;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid rgba(255, 255, 255, 0.06);
+}
+
+.item-primary-copy {
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+}
+
+.inline-button-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+
+.inline-controls-grid {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.inline-switch {
+  min-height: 36px;
+}
+
+.form-meta-card {
+  display: grid;
+  gap: 10px;
+  padding: 14px;
+  border-radius: 18px;
+}
+
+.item-actions {
+  flex-direction: column;
+  align-items: stretch;
+  min-width: 120px;
+}
+
+.small-switch {
+  justify-content: space-between;
+}
+
+.error-banner {
+  margin: 0;
+  padding: 12px 14px;
+  border: 1px solid rgba(255, 138, 101, 0.35);
+  background: rgba(97, 26, 10, 0.48);
+  color: #ffd7cc;
+}
+
+.helper-text,
+.empty-state,
+.item-card p {
+  margin: 0;
+  line-height: 1.6;
+}
+
+.sidebar-toggle,
+.sidebar-nav-button,
+.secondary-button,
+.primary-button,
+.ghost-button,
+.link-button,
+.icon-action,
+button,
+input,
+select {
+  font: inherit;
+}
+
+.sidebar-toggle,
+.sidebar-nav-button,
+.secondary-button,
+.primary-button,
+.ghost-button,
+.icon-action {
+  border: 1px solid transparent;
+  cursor: pointer;
+  transition:
+    transform 0.18s ease,
+    border-color 0.18s ease,
+    background 0.18s ease,
+    color 0.18s ease;
+}
+
+.sidebar-toggle,
+.sidebar-nav-button,
+.icon-action,
+.secondary-button {
+  background: #0a160e;
+  color: #ffffff;
+  border-color: rgba(255, 255, 255, 0.08);
+}
+
+.sidebar-toggle:hover,
+.sidebar-nav-button:hover,
+.icon-action:hover,
+.secondary-button:hover,
+.ghost-button:hover,
+.primary-button:hover {
+  transform: translateY(-1px);
+}
+
+input {
+  min-height: 44px;
+  padding: 10px 12px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  background: #041006;
+  color: #ffffff;
+}
+
+select {
+  min-height: 44px;
+  padding: 10px 12px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  background: #041006;
+  color: #ffffff;
+}
+
+input[type='color'] {
+  width: 100%;
+  padding: 6px;
+}
+
+input[type='checkbox'] {
+  width: 20px;
+  min-height: 20px;
+  accent-color: var(--accent-color);
+}
+
+input[type='range'] {
+  padding-inline: 0;
+}
+
+button:disabled {
+  cursor: wait;
+  opacity: 0.72;
+  transform: none;
+}
+
+.primary-button,
+.secondary-button,
+.ghost-button,
+.link-button {
+  padding: 10px 14px;
+}
+
+.primary-button {
+  background: linear-gradient(90deg, var(--accent-color), #92fff0);
+  color: #041207;
+  font-weight: 700;
+}
+
+.compact-button {
+  min-height: 36px;
+  padding: 8px 12px;
+}
+
+.ghost-button,
+.link-button {
+  background: transparent;
+  color: var(--accent-color);
+  border-color: rgba(88, 255, 138, 0.22);
+}
+
+.link-button {
+  min-height: auto;
+  padding-inline: 0;
+  border: none;
+  text-align: left;
+}
+
+.ui-icon {
+  width: 20px;
+  height: 20px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+@keyframes spin {
+  from {
+    transform: rotate(0deg);
+  }
+
+  to {
+    transform: rotate(360deg);
+  }
+}
